@@ -128,15 +128,18 @@ def sort_points_clockwise(pts):
 
 
 def main():
-    # Set target language interactively at startup
-    target_language = prompt_target_language()
-    print(f"\n[Config] Active Target Language: {target_language}\n")
+# Set source (OCR/Original text) and target (Translation output) languages interactively
+    source_lang = prompt_language_selection("SOURCE LANGUAGE (Text to Detect)", default_idx=1)
+    target_lang = prompt_language_selection("TARGET LANGUAGE (Text to Translate To)", default_idx=2)
+    
+    print(f"\n[Config] Source Language: {source_lang['name']} (OCR: '{source_lang['paddle']}', Trans: '{source_lang['trans']}')")
+    print(f"[Config] Target Language: {target_lang['name']} (Trans: '{target_lang['trans']}')\n")
 
-    # Initialize PaddleOCR once outside the processing loop
-    ocr = PaddleOCR(use_textline_orientation=True, lang="en", enable_mkldnn=False)
+    # Initialize PaddleOCR with user-selected source language
+    ocr = PaddleOCR(use_textline_orientation=True, lang=source_lang["paddle"], enable_mkldnn=False)
 
-    # Initialize translator with user-selected target language
-    translator = MyMemoryTranslator(source="en-US", target=target_language)
+    # Initialize translator with user-selected source and target languages
+    translator = MyMemoryTranslator(source=source_lang["trans"], target=target_lang["trans"])
     
     cap = cv2.VideoCapture(0)
 
