@@ -25,26 +25,26 @@ PIP_IDS = [2, 6, 10, 14, 18]
 
 # Standardized language list supported by both PaddleOCR & MyMemoryTranslator
 COMMON_LANGUAGES = [
-    {"name": "English", "paddle": "en", "trans": "en"},
-    {"name": "Spanish", "paddle": "es", "trans": "es"},
-    {"name": "French", "paddle": "fr", "trans": "fr"},
-    {"name": "German", "paddle": "de", "trans": "de"},
-    {"name": "Italian", "paddle": "it", "trans": "it"},
-    {"name": "Portuguese", "paddle": "pt", "trans": "pt"},
+    {"name": "English", "paddle": "en", "trans": "en-US"},
+    {"name": "Spanish", "paddle": "es", "trans": "es-ES"},
+    {"name": "French", "paddle": "fr", "trans": "fr-FR"},
+    {"name": "German", "paddle": "de", "trans": "de-DE"},
+    {"name": "Italian", "paddle": "it", "trans": "it-IT"},
+    {"name": "Portuguese", "paddle": "pt", "trans": "pt-PT"},
     {"name": "Chinese (Simplified)", "paddle": "ch", "trans": "zh-CN"},
-    {"name": "Japanese", "paddle": "japan", "trans": "ja"},
+    {"name": "Japanese", "paddle": "japan", "trans": "ja-JP"},
 ]
 
 EXTENDED_LANGUAGES = [
-    {"name": "Korean", "paddle": "korean", "trans": "ko"},
-    {"name": "Russian", "paddle": "ru", "trans": "ru"},
-    {"name": "Arabic", "paddle": "ar", "trans": "ar"},
-    {"name": "Hindi", "paddle": "hi", "trans": "hi"},
-    {"name": "Dutch", "paddle": "nl", "trans": "nl"},
-    {"name": "Polish", "paddle": "pl", "trans": "pl"},
-    {"name": "Turkish", "paddle": "tr", "trans": "tr"},
-    {"name": "Ukrainian", "paddle": "uk", "trans": "uk"},
-    {"name": "Vietnamese", "paddle": "vi", "trans": "vi"},
+    {"name": "Korean", "paddle": "korean", "trans": "ko-KR"},
+    {"name": "Russian", "paddle": "ru", "trans": "ru-RU"},
+    {"name": "Arabic", "paddle": "ar", "trans": "ar-SA"},
+    {"name": "Hindi", "paddle": "hi", "trans": "hi-IN"},
+    {"name": "Dutch", "paddle": "nl", "trans": "nl-NL"},
+    {"name": "Polish", "paddle": "pl", "trans": "pl-PL"},
+    {"name": "Turkish", "paddle": "tr", "trans": "tr-TR"},
+    {"name": "Ukrainian", "paddle": "uk", "trans": "uk-UA"},
+    {"name": "Vietnamese", "paddle": "vi", "trans": "vi-VN"},
 ]
 
 def prompt_language_selection(header_title, default_idx=1):
