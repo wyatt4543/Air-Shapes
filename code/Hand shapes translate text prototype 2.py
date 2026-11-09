@@ -127,6 +127,76 @@ def sort_points_clockwise(pts):
     cy = sum(p[1] for p in pts) / len(pts)
     return sorted(pts, key=lambda p: math.atan2(p[1] - cy, p[0] - cx))
 
+def wrap_text(text, max_width, font=cv2.FONT_HERSHEY_SIMPLEX, scale=0.45, thickness=1):
+    """Wraps text into multiple lines so it doesn't overflow max_width in pixels."""
+    if not text:
+        return []
+    words = text.split(" ")
+    lines = []
+    current_line = []
+    
+    for word in words:
+        test_line = " ".join(current_line + [word])
+        (w, _), _ = cv2.getTextSize(test_line, font, scale, thickness)
+        if w <= max_width:
+            current_line.append(word)
+        else:
+            if current_line:
+                lines.append(" ".join(current_line))
+                current_line = [word]
+            else:
+                lines.append(word)
+                current_line = []
+    if current_line:
+        lines.append(" ".join(current_line))
+    return lines
+
+def create_text_hud(detected_text, translated_text, source_lang, target_lang, width=480):
+    """Creates a dedicated dynamic HUD image for detected and translated text."""
+    font = cv2.FONT_HERSHEY_SIMPLEX
+    scale = 0.45
+    thickness = 1
+    line_height = 18
+    padding = 12
+
+    # Default state when no text has been captured yet
+    if not detected_text and not translated_text:
+        hud = np.zeros((80, width, 3), dtype=np.uint8)
+        cv2.putText(hud, "TEXT OUTPUT HUD", (padding, 25), font, 0.5, (255, 255, 255), 1)
+        cv2.putText(hud, "Waiting for polygon text detection...", (padding, 55), font, scale, (150, 150, 150), 1)
+        return hud
+
+    # Calculate wrapped lines for both sections
+    det_header = f"Detected Text ({source_lang['name']}):"
+    trans_header = f"Translated Text ({target_lang['name']}):"
+
+    det_lines = wrap_text(detected_text, width - 2 * padding, font, scale, thickness)
+    trans_lines = wrap_text(translated_text, width - 2 * padding, font, scale, thickness)
+
+    # Dynamic height calculation to fit all lines cleanly
+    total_text_rows = 2 + max(1, len(det_lines)) + max(1, len(trans_lines))
+    needed_height = padding * 2 + (total_text_rows * line_height) + 15
+    hud = np.zeros((max(120, needed_height), width, 3), dtype=np.uint8)
+
+    y = padding + 15
+
+    # 1. Detected Text Section (Yellow)
+    cv2.putText(hud, det_header, (padding, y), font, 0.48, (200, 200, 200), 1)
+    y += line_height
+    for line in det_lines:
+        cv2.putText(hud, line, (padding + 10, y), font, scale, (0, 255, 255), 1)
+        y += line_height
+
+    y += 10  # Spacing between sections
+
+    # 2. Translated Text Section (Lime Green)
+    cv2.putText(hud, trans_header, (padding, y), font, 0.48, (200, 200, 200), 1)
+    y += line_height
+    for line in trans_lines:
+        cv2.putText(hud, line, (padding + 10, y), font, scale, (0, 255, 0), 1)
+        y += line_height
+
+    return hud
 
 def main():
 # Set source (OCR/Original text) and target (Translation output) languages interactively
