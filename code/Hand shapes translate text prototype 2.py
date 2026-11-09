@@ -363,18 +363,6 @@ def main():
                                print(f"[PaddleOCR Result ({source_lang['name']})]: {detected_text}")
                                print(f"[Translated ({target_lang['name']})]: {translated_text}")
 
-                # Display detected and translated text inside HUD
-                if detected_text:
-                    cv2.putText(
-                        frame,
-                        f"Text ({source_lang['trans']}): {detected_text} | Translated ({target_lang['trans']}): {translated_text}",
-                        (10, 125),
-                        cv2.FONT_HERSHEY_SIMPLEX,
-                        0.6,
-                        (0, 255, 0),
-                        2,
-                    )
-
             # Control HUD Display
             hud_frame = np.zeros((140, 450, 3), dtype=np.uint8)
 
