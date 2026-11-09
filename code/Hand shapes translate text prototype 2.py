@@ -297,7 +297,7 @@ def main():
                 if detected_text:
                     cv2.putText(
                         frame,
-                        f"Text: ({source_lang['trans']}): {detected_text} | Translated: ({target_lang['trans']}): {translated_text}",
+                        f"Text ({source_lang['trans']}): {detected_text} | Translated ({target_lang['trans']}): {translated_text}",
                         (10, 125),
                         cv2.FONT_HERSHEY_SIMPLEX,
                         0.6,
