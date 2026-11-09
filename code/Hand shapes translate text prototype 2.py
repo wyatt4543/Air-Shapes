@@ -375,7 +375,7 @@ def main():
                         2,
                     )
 
-            # HUD Display
+            # Control HUD Display
             hud_frame = np.zeros((140, 450, 3), dtype=np.uint8)
 
             cv2.putText(
@@ -424,9 +424,13 @@ def main():
                 1,
             )
 
-            # Show the webcam and HUD
+            # Create the detected and translated text HUD frame
+            text_hud_frame = create_text_hud(detected_text, translated_text, source_lang, target_lang)
+
+            # Show the webcam and both HUDs
             cv2.imshow("Multi-Hand Shape Tracking", frame)
             cv2.imshow("HUD Dashboard", hud_frame)
+            cv2.imshow("Text Output HUD", text_hud_frame)
 
             key = cv2.waitKey(1) & 0xFF
             # Press q to close the application
