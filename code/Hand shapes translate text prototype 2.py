@@ -243,7 +243,7 @@ def main():
                        if bh < 100 or bw < 100:
                             polygon_roi = cv2.resize(polygon_roi, (0, 0), fx=2.0, fy=2.0, interpolation=cv2.INTER_CUBIC)
 
-                       # Save snapshot of what the ocr sees in prototype directory
+                       # Save snapshot of what the OCR sees in prototype directory
                        cv2.imwrite("ocr_snapshot.png", polygon_roi)
 
                        # 3. Use modern ocr.predict() to predict the text in the ROI
