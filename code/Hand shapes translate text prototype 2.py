@@ -289,17 +289,17 @@ def main():
                                    print(f"[Translation API Error]: {e}")
                                    translated_text = detected_text
 
-                               print(f"[PaddleOCR Result]: {detected_text}")
-                               print(f"[Translated ({target_language})]: {translated_text}")
+                               print(f"[PaddleOCR Result ({source_lang['name']})]: {detected_text}")
+                               print(f"[Translated ({target_lang['name']})]: {translated_text}")
 
                 # Display detected and translated text inside HUD
                 if detected_text:
                     cv2.putText(
                         frame,
-                        f"Text: {detected_text} | Translated: {translated_text}",
+                        f"Text: ({source_lang['trans']}): {detected_text} | Translated: ({target_lang['trans']}): {translated_text}",
                         (10, 125),
                         cv2.FONT_HERSHEY_SIMPLEX,
-                        0.7,
+                        0.6,
                         (0, 255, 0),
                         2,
                     )
