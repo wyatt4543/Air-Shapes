@@ -23,6 +23,30 @@ if not os.path.exists(MODEL_PATH):
 FINGERTIP_IDS = [4, 8, 12, 16, 20]
 PIP_IDS = [2, 6, 10, 14, 18]
 
+# Standardized language list supported by both PaddleOCR & MyMemoryTranslator
+COMMON_LANGUAGES = [
+    {"name": "English", "paddle": "en", "trans": "en"},
+    {"name": "Spanish", "paddle": "es", "trans": "es"},
+    {"name": "French", "paddle": "fr", "trans": "fr"},
+    {"name": "German", "paddle": "de", "trans": "de"},
+    {"name": "Italian", "paddle": "it", "trans": "it"},
+    {"name": "Portuguese", "paddle": "pt", "trans": "pt"},
+    {"name": "Chinese (Simplified)", "paddle": "ch", "trans": "zh-CN"},
+    {"name": "Japanese", "paddle": "japan", "trans": "ja"},
+]
+
+EXTENDED_LANGUAGES = [
+    {"name": "Korean", "paddle": "korean", "trans": "ko"},
+    {"name": "Russian", "paddle": "ru", "trans": "ru"},
+    {"name": "Arabic", "paddle": "ar", "trans": "ar"},
+    {"name": "Hindi", "paddle": "hi", "trans": "hi"},
+    {"name": "Dutch", "paddle": "nl", "trans": "nl"},
+    {"name": "Polish", "paddle": "pl", "trans": "pl"},
+    {"name": "Turkish", "paddle": "tr", "trans": "tr"},
+    {"name": "Ukrainian", "paddle": "uk", "trans": "uk"},
+    {"name": "Vietnamese", "paddle": "vi", "trans": "vi"},
+]
+
 def prompt_target_language():
     """Prompts the user to set the target language code upon app launch."""
     print("=" * 60)
