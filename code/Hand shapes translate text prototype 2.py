@@ -346,7 +346,7 @@ def main():
             )
             cv2.putText(
                 hud_frame,
-                "[Q] Quit",
+                "[L] Change Languages | [Q] Quit",
                 (10, 115),
                 cv2.FONT_HERSHEY_SIMPLEX,
                 0.42,
@@ -358,9 +358,29 @@ def main():
             cv2.imshow("Multi-Hand Shape Tracking", frame)
             cv2.imshow("HUD Dashboard", hud_frame)
 
+            key = cv2.waitKey(1) & 0xFF
             # Press q to close the application
-            if cv2.waitKey(1) & 0xFF == ord("q"):
+            if key == ord("q"):
                 break
+
+            # Press l to change language at any point during runtime
+            elif key == ord("l"):
+                cv2.destroyAllWindows()
+                print("\n[Pause] Changing Language Configuration...")
+                source_lang = prompt_language_selection("SOURCE LANGUAGE (Text to Detect)", default_idx=1)
+                target_lang = prompt_language_selection("TARGET LANGUAGE (Text to Translate To)", default_idx=2)
+                
+                print(f"\n[Config Updated] Source Language: {source_lang['name']}")
+                print(f"[Config Updated] Target Language: {target_lang['name']}\n")
+
+                # Re-initialize PaddleOCR and Translator with new languages
+                ocr = PaddleOCR(use_textline_orientation=True, lang=source_lang["paddle"], enable_mkldnn=False)
+                translator = MyMemoryTranslator(source=source_lang["trans"], target=target_lang["trans"])
+                
+                # Clear translation cache and active text outputs
+                translation_cache.clear()
+                detected_text = ""
+                translated_text = ""
 
     cap.release()
     cv2.destroyAllWindows()
