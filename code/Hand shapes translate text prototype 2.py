@@ -47,24 +47,52 @@ EXTENDED_LANGUAGES = [
     {"name": "Vietnamese", "paddle": "vi", "trans": "vi"},
 ]
 
-def prompt_target_language():
-    """Prompts the user to set the target language code upon app launch."""
-    print("=" * 60)
-    print("          TARGET LANGUAGE SELECTION          ")
-    print("=" * 60)
-    print("Enter a valid language code (ISO 639-1 or ISO language-region).")
-    print("\nExamples of supported formats:")
-    print("  - es-ES (Spanish - Spain)")
-    print("  - fr-FR (French - France)")
-    print("  - de-DE (German - Germany)")
-    print("  - it-IT (Italian - Italy)")
-    print("  - ja-JP (Japanese)")
-    print("  - zh-CN (Chinese Simplified)")
-    print("  - pt-BR (Portuguese - Brazil)")
-    print("=" * 60)
-    
-    user_choice = input("Enter target language code [Default: es-ES]: ").strip()
-    return user_choice if user_choice else "es-ES"
+def prompt_language_selection(header_title, default_idx=1):
+    """Displays a numbered menu for selecting a language, with a 'See More' option."""
+    while True:
+        print("\n" + "=" * 60)
+        print(f"{header_title:^60}")
+        print("=" * 60)
+        
+        # Page 1: Common Languages
+        for idx, lang in enumerate(COMMON_LANGUAGES, start=1):
+            print(f"  {idx:2d}. {lang['name']}")
+        
+        see_more_idx = len(COMMON_LANGUAGES) + 1
+        print(f"  {see_more_idx:2d}. [ See More Languages ]")
+        print("=" * 60)
+        
+        user_input = input(f"Select an option by number [Default: {default_idx}]: ").strip()
+        
+        if not user_input:
+            user_input = str(default_idx)
+            
+        if user_input.isdigit():
+            choice = int(user_input)
+            
+            # User chose a common language
+            if 1 <= choice <= len(COMMON_LANGUAGES):
+                return COMMON_LANGUAGES[choice - 1]
+            
+            # User requested "See More Languages"
+            elif choice == see_more_idx:
+                full_list = COMMON_LANGUAGES + EXTENDED_LANGUAGES
+                while True:
+                    print("\n" + "=" * 60)
+                    print(f"{header_title} (FULL LIST)":^60)
+                    print("=" * 60)
+                    for idx, lang in enumerate(full_list, start=1):
+                        print(f"  {idx:2d}. {lang['name']}")
+                    print("=" * 60)
+                    
+                    sub_input = input("Select a language by number: ").strip()
+                    if sub_input.isdigit():
+                        sub_choice = int(sub_input)
+                        if 1 <= sub_choice <= len(full_list):
+                            return full_list[sub_choice - 1]
+                    print("Invalid selection. Please enter a valid number from the list.")
+        
+        print("Invalid selection. Please try again.")
 
 def get_extended_fingertips(hand_landmarks, w, h):
     """Returns screen pixel coordinates for extended fingertips of a single hand."""
