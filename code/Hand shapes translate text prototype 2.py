@@ -79,7 +79,7 @@ def prompt_language_selection(header_title, default_idx=1):
                 full_list = COMMON_LANGUAGES + EXTENDED_LANGUAGES
                 while True:
                     print("\n" + "=" * 60)
-                    print(f"{header_title} (FULL LIST)":^60)
+                    print(f"{header_title} (FULL LIST):"^60)
                     print("=" * 60)
                     for idx, lang in enumerate(full_list, start=1):
                         print(f"  {idx:2d}. {lang['name']}")
