@@ -99,8 +99,6 @@ def main():
 
     detected_text = ""
     translated_text = ""
-    last_stable_text = ""
-    consecutive_matches = 0 
     frame_counter = 0
 
     # Cache and throttling trackers
@@ -220,29 +218,21 @@ def main():
                        current_detected = " ".join(lines).strip()
 
                        if current_detected:
-                           # Text Stabilization: Must match across 2 consecutive OCR reads
-                           if current_detected == last_stable_text:
-                               consecutive_matches += 1
-                           else:
-                               last_stable_text = current_detected
-                               consecutive_matches = 1
+                           detected_text = current_detected
+                           curr_time = time.time()
 
-                           if consecutive_matches >= 2:
-                               detected_text = current_detected
-                               curr_time = time.time()
-
-                               # 1. Use cached result if available
-                               if detected_text in translation_cache:
-                                   translated_text = translation_cache[detected_text]
-                               # 2. Throttle network requests
-                               elif (curr_time - last_translation_time) >= MIN_TRANSLATE_INTERVAL:
-                                   try:
-                                       translated_text = translator.translate(detected_text)
-                                       translation_cache[detected_text] = translated_text
-                                       last_translation_time = curr_time
-                                   except Exception as e:
-                                       print(f"[Translation API Error]: {e}")
-                                       translated_text = detected_text
+                           # 1. Use cached result if available
+                           if detected_text in translation_cache:
+                               translated_text = translation_cache[detected_text]
+                           # 2. Throttle network requests
+                           elif (curr_time - last_translation_time) >= MIN_TRANSLATE_INTERVAL:
+                               try:
+                                   translated_text = translator.translate(detected_text)
+                                   translation_cache[detected_text] = translated_text
+                                   last_translation_time = curr_time
+                               except Exception as e:
+                                   print(f"[Translation API Error]: {e}")
+                                   translated_text = detected_text
 
                                print(f"[PaddleOCR Result]: {detected_text}")
                                print(f"[Translated ({target_language})]: {translated_text}")
