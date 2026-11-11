@@ -187,79 +187,59 @@ def benchmark_mediapipe(model_path="hand_landmarker.task", video_filename="Media
         min_hand_detection_confidence=0.5,
     )
 
-    image_paths = []
-    if test_image_dir and os.path.exists(test_image_dir):
-        image_paths = [
-            os.path.join(test_image_dir, f)
-            for f in os.listdir(test_image_dir)
-            if f.lower().endswith((".jpg", ".jpeg", ".png"))
-        ]
+    cap = cv2.VideoCapture(video_filename)
+    fps = cap.get(cv2.CAP_PROP_FPS)
+    if fps <= 0:
+        fps = 30.0  # Fallback FPS if video metadata is missing
+
+    total_frames = 0
+    detected_count = 0
+    measurement_accuracies = []
+    frame_idx = 0
+
+    print(f" Processing pre-recorded video: '{video_filename}'...")
 
     with vision.HandLandmarker.create_from_options(options) as landmarker:
-        if image_paths:
-            print(f" Found {len(image_paths)} custom test images in '{test_image_dir}'.")
-            detected_count = 0
-            measurement_accuracies = []
+        while cap.isOpened():
+            ret, frame = cap.read()
+            if not ret:
+                break  # Video finished
 
-            for img_path in image_paths:
-                mp_img = mp.Image.create_from_file(img_path)
-                results = landmarker.detect(mp_img)
+            total_frames += 1
 
-                if results.hand_landmarks and len(results.hand_landmarks) > 0:
-                    detected_count += 1
-                    # Ground truth wrist-to-middle-MCP reference comparison
-                    lm = results.hand_landmarks[0]
-                    p0 = np.array([lm[0].x, lm[0].y, lm[0].z])
-                    p9 = np.array([lm[9].x, lm[9].y, lm[9].z])
-                    dist_3d = np.linalg.norm(p0 - p9)
+            # MediaPipe VIDEO mode requires strictly increasing integer timestamps (ms)
+            timestamp_ms = int((frame_idx / fps) * 1000)
+            frame_idx += 1
 
-                    # Theoretical expected normalized distance ~ 0.25-0.35 in standard hand frame
-                    expected_norm_dist = 0.30
-                    m_acc = calculate_measurement_accuracy(dist_3d, expected_norm_dist)
-                    measurement_accuracies.append(m_acc)
+            # Convert BGR frame from OpenCV to RGB for MediaPipe
+            rgb_frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+            mp_img = mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb_frame)
 
-            detection_rate = (detected_count / len(image_paths)) * 100.0
-            avg_measurement_acc = float(np.mean(measurement_accuracies)) if measurement_accuracies else 0.0
+            # Perform detection for video frame
+            results = landmarker.detect_for_video(mp_img, timestamp_ms)
 
-        else:
-            print(" No custom hand test directory provided. Testing on live camera capture (5 sample frames)...")
-            cap = cv2.VideoCapture(0)
-            if not cap.isOpened():
-                print(" Warning: Webcam unavailable. Returning estimated default metrics.")
-                return {"detection_rate": 0.0, "spatial_accuracy": 0.0}
+            if results.hand_landmarks and len(results.hand_landmarks) > 0:
+                detected_count += 1
 
-            detected_count = 0
-            total_frames = 10
-            measurement_accuracies = []
+                # Ground truth wrist-to-middle-MCP reference comparison
+                lm = results.hand_landmarks[0]
+                p0 = np.array([lm[0].x, lm[0].y, lm[0].z])
+                p9 = np.array([lm[9].x, lm[9].y, lm[9].z])
+                dist_3d = float(np.linalg.norm(p0 - p9))
 
-            for _ in range(total_frames):
-                ret, frame = cap.read()
-                if not ret:
-                    continue
+                # Expected normalized wrist-to-MCP scale reference (~0.28)
+                expected_ref = 0.28
+                m_acc = calculate_measurement_accuracy(dist_3d, expected_ref)
+                measurement_accuracies.append(m_acc)
 
-                rgb_frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-                mp_img = mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb_frame)
-                results = landmarker.detect(mp_img)
+    cap.release()
 
-                if results.hand_landmarks and len(results.hand_landmarks) > 0:
-                    detected_count += 1
-                    lm = results.hand_landmarks[0]
-                    p0 = np.array([lm[0].x, lm[0].y, lm[0].z])
-                    p9 = np.array([lm[9].x, lm[9].y, lm[9].z])
-                    dist_3d = float(np.linalg.norm(p0 - p9))
-                    
-                    # Prototype 3 reference wrist-to-MCP scale validation (~10.0 cm / 3.94 in normalized)
-                    expected_ref = 0.28
-                    m_acc = calculate_measurement_accuracy(dist_3d, expected_ref)
-                    measurement_accuracies.append(m_acc)
+    if total_frames == 0:
+        print(" Error: Could not read frames from the video.")
+        return {"detection_rate": 0.0, "spatial_accuracy": 0.0}
 
-                time.sleep(0.1)
-
-            cap.release()
-            cv2.destroyAllWindows()
-
-            detection_rate = (detected_count / total_frames) * 100.0
-            avg_measurement_acc = float(np.mean(measurement_accuracies)) if measurement_accuracies else 0.0
+    detection_rate = (detected_count / total_frames) * 100.0
+    avg_measurement_acc = float(np.mean(measurement_accuracies)) if measurement_accuracies else 0.0
 
     print(f"\n --> Hand Detection Success Rate:  {detection_rate:.2f}%")
     print(f" --> Spatial Landmark Consistency: {avg_measurement_acc:.2f}%")
