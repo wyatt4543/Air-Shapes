@@ -48,6 +48,16 @@ EXTENDED_LANGUAGES = [
     {"name": "Vietnamese", "paddle": "vi", "trans": "vi-VN"},
 ]
 
+def get_font(size=15):
+    """Loads a TTF system font supporting Spanish/Unicode characters with fallback."""
+    font_candidates = ["arial.ttf", "DejaVuSans.ttf", "LiberationSans-Regular.ttf", "calibri.ttf", "Arial.ttf"]
+    for font_name in font_candidates:
+        try:
+            return ImageFont.truetype(font_name, size)
+        except OSError:
+            continue
+    return ImageFont.load_default()
+
 def prompt_language_selection(header_title, default_idx=1):
     """Displays a numbered menu for selecting a language, with a 'See More' option."""
     while True:
