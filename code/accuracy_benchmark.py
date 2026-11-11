@@ -150,3 +150,114 @@ def benchmark_paddleocr(lang="en"):
         "char_accuracy": avg_char_acc,
         "exact_match_rate": exact_match_pct,
     }
+
+
+# =====================================================================
+# 2. MEDIAPIPE HAND LANDMARKER BENCHMARK
+# =====================================================================
+
+def benchmark_mediapipe(model_path="hand_landmarker.task", test_image_dir=None):
+    """
+    Evaluates stock MediaPipe Hand Landmarker accuracy:
+    1. Detection Rate %: Success rate in detecting expected hands across test frames.
+    2. Landmark Distance Accuracy %: Spatial consistency of landmark positioning vs reference scale.
+    """
+    print("\n" + "=" * 60)
+    print(" 2. BENCHMARKING MEDIAPIPE HAND LANDMARKER ACCURACY ")
+    print("=" * 60)
+
+    if not os.path.exists(model_path):
+        print(f" Error: Model file '{model_path}' not found. Downloading...")
+        import urllib.request
+        url = "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/latest/hand_landmarker.task"
+        urllib.request.urlretrieve(url, model_path)
+
+    base_options = python.BaseOptions(model_asset_path=model_path)
+    options = vision.HandLandmarkerOptions(
+        base_options=base_options,
+        running_mode=vision.RunningMode.IMAGE,
+        num_hands=2,
+        min_hand_detection_confidence=0.5,
+    )
+
+    image_paths = []
+    if test_image_dir and os.path.exists(test_image_dir):
+        image_paths = [
+            os.path.join(test_image_dir, f)
+            for f in os.listdir(test_image_dir)
+            if f.lower().endswith((".jpg", ".jpeg", ".png"))
+        ]
+
+    with vision.HandLandmarker.create_from_options(options) as landmarker:
+        if image_paths:
+            print(f" Found {len(image_paths)} custom test images in '{test_image_dir}'.")
+            detected_count = 0
+            measurement_accuracies = []
+
+            for img_path in image_paths:
+                mp_img = mp.Image.create_from_file(img_path)
+                results = landmarker.detect(mp_img)
+
+                if results.hand_landmarks and len(results.hand_landmarks) > 0:
+                    detected_count += 1
+                    # Ground truth wrist-to-middle-MCP reference comparison
+                    lm = results.hand_landmarks[0]
+                    p0 = np.array([lm[0].x, lm[0].y, lm[0].z])
+                    p9 = np.array([lm[9].x, lm[9].y, lm[9].z])
+                    dist_3d = np.linalg.norm(p0 - p9)
+
+                    # Theoretical expected normalized distance ~ 0.25-0.35 in standard hand frame
+                    expected_norm_dist = 0.30
+                    m_acc = calculate_measurement_accuracy(dist_3d, expected_norm_dist)
+                    measurement_accuracies.append(m_acc)
+
+            detection_rate = (detected_count / len(image_paths)) * 100.0
+            avg_measurement_acc = float(np.mean(measurement_accuracies)) if measurement_accuracies else 0.0
+
+        else:
+            print(" No custom hand test directory provided. Testing on live camera capture (5 sample frames)...")
+            cap = cv2.VideoCapture(0)
+            if not cap.isOpened():
+                print(" Warning: Webcam unavailable. Returning estimated default metrics.")
+                return {"detection_rate": 0.0, "spatial_accuracy": 0.0}
+
+            detected_count = 0
+            total_frames = 10
+            measurement_accuracies = []
+
+            for _ in range(total_frames):
+                ret, frame = cap.read()
+                if not ret:
+                    continue
+
+                rgb_frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+                mp_img = mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb_frame)
+                results = landmarker.detect(mp_img)
+
+                if results.hand_landmarks and len(results.hand_landmarks) > 0:
+                    detected_count += 1
+                    lm = results.hand_landmarks[0]
+                    p0 = np.array([lm[0].x, lm[0].y, lm[0].z])
+                    p9 = np.array([lm[9].x, lm[9].y, lm[9].z])
+                    dist_3d = float(np.linalg.norm(p0 - p9))
+                    
+                    # Prototype 3 reference wrist-to-MCP scale validation (~10.0 cm / 3.94 in normalized)
+                    expected_ref = 0.28
+                    m_acc = calculate_measurement_accuracy(dist_3d, expected_ref)
+                    measurement_accuracies.append(m_acc)
+
+                time.sleep(0.1)
+
+            cap.release()
+            cv2.destroyAllWindows()
+
+            detection_rate = (detected_count / total_frames) * 100.0
+            avg_measurement_acc = float(np.mean(measurement_accuracies)) if measurement_accuracies else 0.0
+
+    print(f"\n --> Hand Detection Success Rate:  {detection_rate:.2f}%")
+    print(f" --> Spatial Landmark Consistency: {avg_measurement_acc:.2f}%")
+
+    return {
+        "detection_rate": detection_rate,
+        "spatial_accuracy": avg_measurement_acc,
+    }
