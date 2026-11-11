@@ -261,3 +261,60 @@ def benchmark_mediapipe(model_path="hand_landmarker.task", test_image_dir=None):
         "detection_rate": detection_rate,
         "spatial_accuracy": avg_measurement_acc,
     }
+
+
+# =====================================================================
+# 3. MYMEMORYTRANSLATOR ACCURACY BENCHMARK
+# =====================================================================
+
+def benchmark_mymemorytranslator():
+    """Evaluates MyMemoryTranslator accuracy against ground-truth human translations."""
+    print("\n" + "=" * 60)
+    print(" 3. BENCHMARKING MYMEMORYTRANSLATOR ACCURACY ")
+    print("=" * 60)
+
+    # Test pairs: (Source Language, Target Language, Source Text, Ground Truth Target Text)
+    test_cases = [
+        ("en-US", "es-ES", "Hello, how are you?", "Hola, ¿cómo estás?"),
+        ("en-US", "fr-FR", "Welcome to the application", "Bienvenue dans l'application"),
+        ("en-US", "de-DE", "Good morning my friend", "Guten Morgen mein Freund"),
+        ("es-ES", "en-US", "Gracias por su ayuda", "Thank you for your help"),
+        ("fr-FR", "en-US", "C'est une belle journée", "It is a beautiful day"),
+    ]
+
+    similarity_scores = []
+    exact_matches = 0
+
+    for idx, (src_lang, tgt_lang, src_text, gt_trans) in enumerate(test_cases, start=1):
+        try:
+            translator = MyMemoryTranslator(source=src_lang, target=tgt_lang)
+            pred_trans = translator.translate(src_text)
+            
+            # Throttle API calls to avoid rate limits
+            time.sleep(1.0)
+        except Exception as e:
+            print(f" API Error on Sample {idx}: {e}")
+            pred_trans = ""
+
+        sim_score = calculate_string_similarity(pred_trans, gt_trans)
+        similarity_scores.append(sim_score)
+
+        if pred_trans.strip().lower() == gt_trans.strip().lower():
+            exact_matches += 1
+
+        print(f" Sample {idx} [{src_lang}->{tgt_lang}]:")
+        print(f"    Source: '{src_text}'")
+        print(f"    GT:     '{gt_trans}'")
+        print(f"    Pred:   '{pred_trans}'")
+        print(f"    Similarity: {sim_score:.2f}%\n")
+
+    avg_similarity = float(np.mean(similarity_scores))
+    exact_match_pct = (exact_matches / len(test_cases)) * 100.0
+
+    print(f" --> Average Translation Similarity: {avg_similarity:.2f}%")
+    print(f" --> Exact Translation Match Rate:  {exact_match_pct:.2f}%")
+
+    return {
+        "similarity": avg_similarity,
+        "exact_match_rate": exact_match_pct,
+    }
