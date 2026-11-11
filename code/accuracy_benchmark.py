@@ -318,3 +318,40 @@ def benchmark_mymemorytranslator():
         "similarity": avg_similarity,
         "exact_match_rate": exact_match_pct,
     }
+
+
+# =====================================================================
+# MAIN ACCURACY BENCHMARK RUNNER
+# =====================================================================
+
+def main():
+    print("#" * 60)
+    print(" ACCURACY BENCHMARK SUITE FOR PADDLEOCR, MEDIAPIPE & MYMEMORY ")
+    print("#" * 60)
+
+    # 1. Test PaddleOCR
+    ocr_results = benchmark_paddleocr(lang="en")
+
+    # 2. Test MediaPipe Hand Landmarker
+    mp_results = benchmark_mediapipe(model_path="hand_landmarker.task")
+
+    # 3. Test MyMemoryTranslator
+    trans_results = benchmark_mymemorytranslator()
+
+    # Overall Summary Table
+    print("\n" + "=" * 60)
+    print(" FINAL ACCURACY BENCHMARK SUMMARY REPORT ")
+    print("=" * 60)
+    print(f" 1. PaddleOCR Character Accuracy:    {ocr_results['char_accuracy']:6.2f}%")
+    print(f"    PaddleOCR Exact Match Rate:      {ocr_results['exact_match_rate']:6.2f}%")
+    print("-" * 60)
+    print(f" 2. MediaPipe Hand Detection Rate:   {mp_results['detection_rate']:6.2f}%")
+    print(f"    MediaPipe Spatial Scale Accuracy:{mp_results['spatial_accuracy']:6.2f}%")
+    print("-" * 60)
+    print(f" 3. MyMemory Translation Similarity: {trans_results['similarity']:6.2f}%")
+    print(f"    MyMemory Exact Match Rate:       {trans_results['exact_match_rate']:6.2f}%")
+    print("=" * 60 + "\n")
+
+
+if __name__ == "__main__":
+    main()
