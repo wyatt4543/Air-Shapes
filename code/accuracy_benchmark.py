@@ -241,7 +241,8 @@ def benchmark_mediapipe(model_path="hand_landmarker.task", video_filename="Media
     detection_rate = (detected_count / total_frames) * 100.0
     avg_measurement_acc = float(np.mean(measurement_accuracies)) if measurement_accuracies else 0.0
 
-    print(f"\n --> Hand Detection Success Rate:  {detection_rate:.2f}%")
+    print(f"\n Processed {total_frames} total frames.") 
+    print(f" --> Hand Detection Success Rate:  {detection_rate:.2f}%")
     print(f" --> Spatial Landmark Consistency: {avg_measurement_acc:.2f}%")
 
     return {
