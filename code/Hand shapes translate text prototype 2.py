@@ -9,6 +9,7 @@ from paddleocr import PaddleOCR
 from mediapipe.tasks import python
 from mediapipe.tasks.python import vision
 from deep_translator import MyMemoryTranslator
+from PIL import Image, ImageDraw, ImageFont
 
 # Download official model asset if not locally present
 MODEL_PATH = "hand_landmarker.task"
