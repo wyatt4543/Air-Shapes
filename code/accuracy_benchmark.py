@@ -166,16 +166,23 @@ def benchmark_mediapipe(model_path="hand_landmarker.task", video_filename="Media
     print(" 2. BENCHMARKING MEDIAPIPE HAND LANDMARKER ACCURACY ")
     print("=" * 60)
 
+    # 1. Download model asset if missing
     if not os.path.exists(model_path):
         print(f" Error: Model file '{model_path}' not found. Downloading...")
         import urllib.request
         url = "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/latest/hand_landmarker.task"
         urllib.request.urlretrieve(url, model_path)
 
+    # 2. Check if the benchmark video exists in the working directory
+    if not os.path.exists(video_filename):
+        print(f" Error: Video file '{video_filename}' not found in the current folder.")
+        return {"detection_rate": 0.0, "spatial_accuracy": 0.0}
+
+    # 3. Configure MediaPipe for VIDEO running mode
     base_options = python.BaseOptions(model_asset_path=model_path)
     options = vision.HandLandmarkerOptions(
         base_options=base_options,
-        running_mode=vision.RunningMode.IMAGE,
+        running_mode=vision.RunningMode.VIDEO,
         num_hands=2,
         min_hand_detection_confidence=0.5,
     )
