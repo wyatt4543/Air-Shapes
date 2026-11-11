@@ -156,7 +156,7 @@ def benchmark_paddleocr(lang="en"):
 # 2. MEDIAPIPE HAND LANDMARKER BENCHMARK
 # =====================================================================
 
-def benchmark_mediapipe(model_path="hand_landmarker.task", test_image_dir=None):
+def benchmark_mediapipe(model_path="hand_landmarker.task", video_filename="MediaPipe Benchmark Video.mp4"):
     """
     Evaluates stock MediaPipe Hand Landmarker accuracy:
     1. Detection Rate %: Success rate in detecting expected hands across test frames.
