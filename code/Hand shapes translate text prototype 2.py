@@ -218,7 +218,7 @@ def create_text_hud(detected_text, translated_text, source_lang, target_lang, wi
     return cv2.cvtColor(np.array(img), cv2.COLOR_RGB2BGR)
 
 def main():
-# Set source (OCR/Original text) and target (Translation output) languages interactively
+    # Set source (OCR/Original text) and target (Translation output) languages interactively
     source_lang = prompt_language_selection("SOURCE LANGUAGE (Text to Detect)", default_idx=1)
     target_lang = prompt_language_selection("TARGET LANGUAGE (Text to Translate To)", default_idx=2)
     
