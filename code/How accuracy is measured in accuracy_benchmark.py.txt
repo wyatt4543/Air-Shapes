@@ -1,0 +1,14 @@
+---How accuracy is Measured in the script---
+
+1. PaddleOCR:
+   - Character Accuracy (%): Calculated using normalized Levenshtein edit distance:
+     Character Accuracy (%) = max(0, 1 - (Edit Distance / Length of Ground Truth)) * 100%
+   - Exact Match Rate (%): Percentage of recognized strings matching ground-truth target text character-for-character.
+
+2. MediaPipe Hand Landmarker:
+   - Detection Success Rate (%): Percentage of frames in which hand landmarks are located with confidence higher than threshold 0.5.
+   - Spatial Scale Accuracy (%): Measures Euclidean variance of 3D keypoint distance vectors against standard normalized reference lengths (100% - Relative Error * 100%).
+
+3. MyMemoryTranslator:
+   - Translation Similarity (%): Evaluated using normalized sequence ratio matching output strings against ground-truth human translation targets:
+     Similarity (%) = SequenceMatcherRatio(Predicted Translation, Ground Truth) * 100%
