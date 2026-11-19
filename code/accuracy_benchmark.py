@@ -75,17 +75,69 @@ def calculate_measurement_accuracy(measured: float, ground_truth: float) -> floa
 # 1. PADDLEOCR ACCURACY BENCHMARK
 # =====================================================================
 
-def generate_ocr_test_image(text: str, width=400, height=100) -> np.ndarray:
-    """Generates a synthetic image containing test text rendered on a realistic background."""
-    img = Image.new("RGB", (width, height), color=(240, 240, 240))
-    draw = ImageDraw.Draw(img)
-    
+def generate_ocr_test_image(
+    text: str,
+    max_width: int = 700,
+    min_height: int = 100,
+    padding: int = 25,
+    font_size: int = 20,
+    line_spacing: int = 8,
+) -> np.ndarray:
+    """Generates a synthetic test image with word-wrapping and dynamic height so text never clips."""
     try:
-        font = ImageFont.truetype("arial.ttf", 12)
+        font = ImageFont.truetype("arial.ttf", font_size)
     except OSError:
-        font = ImageFont.load_default()
+        try:
+            font = ImageFont.load_default(size=font_size)
+        except TypeError:
+            font = ImageFont.load_default()
 
-    draw.text((20, 30), text, fill=(10, 10, 10), font=font)
+    # Dummy draw context to measure exact pixel dimensions of words
+    dummy_img = Image.new("RGB", (1, 1))
+    dummy_draw = ImageDraw.Draw(dummy_img)
+    usable_width = max_width - (2 * padding)
+
+    # Word-wrap text based on rendered pixel width
+    words = text.split(" ")
+    wrapped_lines = []
+    current_line = []
+
+    for word in words:
+        test_line = " ".join(current_line + [word])
+        bbox = dummy_draw.textbbox((0, 0), test_line, font=font)
+        line_width = bbox[2] - bbox[0]
+
+        if line_width <= usable_width or not current_line:
+            current_line.append(word)
+        else:
+            wrapped_lines.append(" ".join(current_line))
+            current_line = [word]
+
+    if current_line:
+        wrapped_lines.append(" ".join(current_line))
+
+    wrapped_text = "\n".join(wrapped_lines)
+
+    # Calculate required height for all wrapped lines
+    text_bbox = dummy_draw.multiline_textbbox(
+        (0, 0), wrapped_text, font=font, spacing=line_spacing
+    )
+    text_width = text_bbox[2] - text_bbox[0]
+    text_height = text_bbox[3] - text_bbox[1]
+
+    img_width = max(400, min(max_width, text_width + 2 * padding))
+    img_height = max(min_height, text_height + 2 * padding)
+
+    # Render final image
+    img = Image.new("RGB", (img_width, img_height), color=(240, 240, 240))
+    draw = ImageDraw.Draw(img)
+    draw.multiline_text(
+        (padding, padding),
+        wrapped_text,
+        fill=(10, 10, 10),
+        spacing=line_spacing,
+    )
+
     return cv2.cvtColor(np.array(img), cv2.COLOR_RGB2BGR)
 
 
