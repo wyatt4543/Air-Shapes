@@ -12,3 +12,6 @@ https://gibranbenitez.github.io/IPN_Hand/
   year={2021},
   organization={IEEE}
 }
+
+MyMemoryTranslator dataset:
+https://www.manythings.org/anki/
