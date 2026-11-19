@@ -135,6 +135,7 @@ def generate_ocr_test_image(
         (padding, padding),
         wrapped_text,
         fill=(10, 10, 10),
+        font=font,
         spacing=line_spacing,
     )
 
