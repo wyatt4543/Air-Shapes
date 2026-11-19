@@ -81,7 +81,7 @@ def generate_ocr_test_image(text: str, width=400, height=100) -> np.ndarray:
     draw = ImageDraw.Draw(img)
     
     try:
-        font = ImageFont.truetype("arial.ttf", 28)
+        font = ImageFont.truetype("arial.ttf", 12)
     except OSError:
         font = ImageFont.load_default()
 
