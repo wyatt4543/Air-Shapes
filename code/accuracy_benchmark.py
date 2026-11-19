@@ -438,12 +438,14 @@ ISO639_3_TO_MYMEMORY = {
 def load_translation_dataset(
     dataset_path: str,
     max_samples: int | None = None,
-) -> list[tuple[str, str, str, str]]:
+) -> list[tuple[str, str, str, list[str]]]:
     """
-    Loads up to `max_samples` English -> Target translation pairs per file in file order
+    Loads up to `max_samples` unique English -> Target translation entries per file
     from .txt files formatted as:
         <english_text>\\t<target_text>\\t<attribution>
-    The target language is resolved from each file's 3-letter ISO-639-3 filename (e.g., deu.txt -> de-DE).
+    Duplicate English source lines are grouped together so all valid target translations
+    are preserved, and additional lines are read until `max_samples` distinct English
+    phrases are collected per file.
     """
     if max_samples is not None and max_samples <= 0:
         return []
@@ -460,7 +462,7 @@ def load_translation_dataset(
     else:
         return []
 
-    pairs: list[tuple[str, str, str, str]] = []
+    pairs: list[tuple[str, str, str, list[str]]] = []
 
     for filepath in files:
         lang_code = os.path.splitext(os.path.basename(filepath))[0].strip().lower()
@@ -473,7 +475,7 @@ def load_translation_dataset(
             )
             continue
 
-        file_samples = 0
+        grouped_translations: dict[str, list[str]] = {}
         with open(filepath, "r", encoding="utf-8") as f:
             for line in f:
                 line = line.rstrip("\r\n")
@@ -489,11 +491,16 @@ def load_translation_dataset(
                 if not src_text or not gt_text:
                     continue
 
-                pairs.append(("en-US", tgt_lang, src_text, gt_text))
-                file_samples += 1
+                if src_text not in grouped_translations:
+                    if max_samples is not None and len(grouped_translations) >= max_samples:
+                        break
+                    grouped_translations[src_text] = []
 
-                if max_samples is not None and file_samples >= max_samples:
-                    break
+                if gt_text not in grouped_translations[src_text]:
+                    grouped_translations[src_text].append(gt_text)
+
+        for src_text, gt_list in grouped_translations.items():
+            pairs.append(("en-US", tgt_lang, src_text, gt_list))
 
     return pairs
 
@@ -503,7 +510,10 @@ def benchmark_mymemorytranslator(
     max_samples: int | None = 50,
     email: str | None = None,
 ):
-    """Evaluates MyMemoryTranslator accuracy using up to `max_samples` pairs per .txt translation file."""
+    """
+    Evaluates MyMemoryTranslator accuracy using up to `max_samples` unique English samples
+    per .txt translation file, scoring each prediction against its closest ground-truth match.
+    """
     print("\n" + "=" * 60)
     print(" 3. BENCHMARKING MYMEMORYTRANSLATOR ACCURACY ")
     print("=" * 60)
@@ -519,15 +529,15 @@ def benchmark_mymemorytranslator(
 
     unique_langs = len({tgt_lang for _, tgt_lang, _, _ in test_cases})
     print(
-        f" Loaded {len(test_cases)} translation pair(s) across {unique_langs} language file(s) "
-        f"from '{dataset_path}' (max {max_samples} per file).\n"
+        f" Loaded {len(test_cases)} unique English sample(s) across {unique_langs} language file(s) "
+        f"from '{dataset_path}' (max {max_samples} unique per file).\n"
     )
 
     similarity_scores = []
     exact_matches = 0
     translators: dict[str, MyMemoryTranslator] = {}
 
-    for idx, (src_lang, tgt_lang, src_text, gt_trans) in enumerate(test_cases, start=1):
+    for idx, (src_lang, tgt_lang, src_text, gt_candidates) in enumerate(test_cases, start=1):
         try:
             if tgt_lang not in translators:
                 kwargs = {"source": src_lang, "target": tgt_lang}
@@ -543,17 +553,26 @@ def benchmark_mymemorytranslator(
             print(f" API Error on Sample {idx}: {e}")
             pred_trans = ""
 
-        sim_score = calculate_string_similarity(pred_trans, gt_trans)
-        similarity_scores.append(sim_score)
+        # Compare against all valid translations and pick the closest match
+        best_gt = gt_candidates[0]
+        best_sim = -1.0
+        for candidate in gt_candidates:
+            sim = calculate_string_similarity(pred_trans, candidate)
+            if sim > best_sim:
+                best_sim = sim
+                best_gt = candidate
 
-        if pred_trans.strip().lower() == gt_trans.strip().lower():
+        similarity_scores.append(best_sim)
+
+        if any(pred_trans.strip().lower() == candidate.strip().lower() for candidate in gt_candidates):
             exact_matches += 1
 
+        alt_note = f" (best of {len(gt_candidates)} refs)" if len(gt_candidates) > 1 else ""
         print(f" Sample {idx}/{len(test_cases)} [{src_lang}->{tgt_lang}]:")
-        print(f"    Source: '{src_text}'")
-        print(f"    GT:     '{gt_trans}'")
-        print(f"    Pred:   '{pred_trans}'")
-        print(f"    Similarity: {sim_score:.2f}%\n")
+        print(f"    Source:  '{src_text}'")
+        print(f"    Best GT: '{best_gt}'{alt_note}")
+        print(f"    Pred:    '{pred_trans}'")
+        print(f"    Similarity: {best_sim:.2f}%\n")
 
     avg_similarity = float(np.mean(similarity_scores)) if similarity_scores else 0.0
     exact_match_pct = (exact_matches / len(test_cases)) * 100.0 if test_cases else 0.0
@@ -565,6 +584,7 @@ def benchmark_mymemorytranslator(
         "similarity": avg_similarity,
         "exact_match_rate": exact_match_pct,
     }
+
 
 # =====================================================================
 # MAIN ACCURACY BENCHMARK RUNNER
