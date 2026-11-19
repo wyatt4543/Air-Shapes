@@ -5,6 +5,7 @@ import difflib
 import numpy as np
 import cv2
 from PIL import Image, ImageDraw, ImageFont
+from collections import Counter
 
 # Imports matching the existing prototypes
 import mediapipe as mp
@@ -58,6 +59,66 @@ def calculate_character_accuracy(pred: str, gt: str) -> float:
 def calculate_string_similarity(pred: str, gt: str) -> float:
     """Calculates fuzzy string matching similarity percentage."""
     return difflib.SequenceMatcher(None, pred.strip().lower(), gt.strip().lower()).ratio() * 100.0
+
+def calculate_word_accuracy(pred: str, gt: str) -> float:
+    """
+    Calculates Word Accuracy % (1 - Word Error Rate) using word-level Levenshtein distance:
+    Word Accuracy % = max(0, 1 - (WordEditDistance / GroundTruthWordCount)) * 100
+    """
+    pred_words = re.findall(r"\w+", pred.lower())
+    gt_words = re.findall(r"\w+", gt.lower())
+
+    if not gt_words and not pred_words:
+        return 100.0
+    if not gt_words:
+        return 0.0
+
+    edit_dist = levenshtein_distance(pred_words, gt_words)
+    return max(0.0, 1.0 - (edit_dist / len(gt_words))) * 100.0
+
+
+def calculate_chrf_score(pred: str, gt: str, max_n: int = 6, beta: float = 2.0) -> float:
+    """
+    Calculates chrF (Character n-gram F-score) percentage.
+    Evaluates character-level n-gram precision and recall across n = 1..max_n,
+    accounting for partial word matches, morphological variants, and punctuation spacing.
+    """
+    pred_clean = "".join(pred.strip().lower().split())
+    gt_clean = "".join(gt.strip().lower().split())
+
+    if not gt_clean and not pred_clean:
+        return 100.0
+    if not gt_clean or not pred_clean:
+        return 0.0
+
+    effective_max_n = min(max_n, max(len(pred_clean), len(gt_clean)))
+    precisions = []
+    recalls = []
+
+    for n in range(1, effective_max_n + 1):
+        pred_ngrams = Counter(
+            pred_clean[i : i + n] for i in range(max(0, len(pred_clean) - n + 1))
+        )
+        gt_ngrams = Counter(
+            gt_clean[i : i + n] for i in range(max(0, len(gt_clean) - n + 1))
+        )
+
+        total_pred = sum(pred_ngrams.values())
+        total_gt = sum(gt_ngrams.values())
+        matches = sum((pred_ngrams & gt_ngrams).values())
+
+        precisions.append(matches / total_pred if total_pred > 0 else 0.0)
+        recalls.append(matches / total_gt if total_gt > 0 else 0.0)
+
+    avg_p = sum(precisions) / len(precisions)
+    avg_r = sum(recalls) / len(recalls)
+
+    if avg_p == 0.0 and avg_r == 0.0:
+        return 0.0
+
+    beta_sq = beta ** 2
+    chrf = ((1.0 + beta_sq) * avg_p * avg_r) / ((beta_sq * avg_p) + avg_r)
+    return chrf * 100.0
 
 
 def calculate_measurement_accuracy(measured: float, ground_truth: float) -> float:
@@ -159,14 +220,14 @@ def benchmark_paddleocr(
     corpus_path: str = "Datasets/lstm_next_word_corpus.txt",
     show_preview: bool = False,
 ):
-    """Evaluates stock PaddleOCR accuracy against all paragraphs in a corpus file."""
+    """Evaluates stock PaddleOCR character and word accuracy against all paragraphs in a corpus file."""
     print("\n" + "=" * 60)
     print(" 1. BENCHMARKING PADDLEOCR ACCURACY ")
     print("=" * 60)
 
     if not os.path.exists(corpus_path):
         print(f" Error: Corpus file '{corpus_path}' not found.")
-        return {"char_accuracy": 0.0, "exact_match_rate": 0.0}
+        return {"char_accuracy": 0.0, "word_accuracy": 0.0}
 
     test_samples = load_corpus_paragraphs(corpus_path)
     print(f" Loaded {len(test_samples)} paragraphs from '{corpus_path}'.")
@@ -174,7 +235,7 @@ def benchmark_paddleocr(
     ocr = PaddleOCR(use_textline_orientation=True, lang=lang, enable_mkldnn=False)
 
     char_accuracies = []
-    exact_matches = 0
+    word_accuracies = []
 
     for idx, gt_text in enumerate(test_samples, start=1):
         img_np = generate_ocr_test_image(gt_text)
@@ -206,25 +267,28 @@ def benchmark_paddleocr(
             detected_text = " ".join(lines).strip()
 
         char_acc = calculate_character_accuracy(detected_text, gt_text)
+        word_acc = calculate_word_accuracy(detected_text, gt_text)
+
         char_accuracies.append(char_acc)
+        word_accuracies.append(word_acc)
 
-        if detected_text.strip().upper() == gt_text.strip().upper():
-            exact_matches += 1
-
-        print(f" Sample {idx}: GT='{gt_text}' | Pred='{detected_text}' | Accuracy={char_acc:.2f}%")
+        print(
+            f" Sample {idx}: GT='{gt_text}' | Pred='{detected_text}' | "
+            f"Char Acc={char_acc:.2f}% | Word Acc={word_acc:.2f}%"
+        )
 
     if show_preview:
         cv2.destroyAllWindows()
 
     avg_char_acc = float(np.mean(char_accuracies)) if char_accuracies else 0.0
-    exact_match_pct = (exact_matches / len(test_samples)) * 100.0 if test_samples else 0.0
+    avg_word_acc = float(np.mean(word_accuracies)) if word_accuracies else 0.0
 
     print(f"\n --> Average Character Accuracy: {avg_char_acc:.2f}%")
-    print(f" --> Exact Match Rate:           {exact_match_pct:.2f}%")
+    print(f" --> Average Word Accuracy:      {avg_word_acc:.2f}%")
 
     return {
         "char_accuracy": avg_char_acc,
-        "exact_match_rate": exact_match_pct,
+        "word_accuracy": avg_word_acc,
     }
 
 
@@ -511,7 +575,8 @@ def benchmark_mymemorytranslator(
 ):
     """
     Evaluates MyMemoryTranslator accuracy using up to `max_samples` unique English samples
-    per .txt translation file, scoring each prediction against its closest ground-truth match.
+    per .txt translation file, scoring each prediction against its closest ground-truth match
+    via string similarity and chrF score.
     """
     print("\n" + "=" * 60)
     print(" 3. BENCHMARKING MYMEMORYTRANSLATOR ACCURACY ")
@@ -524,7 +589,7 @@ def benchmark_mymemorytranslator(
 
     if not test_cases:
         print(f" Error: No valid translation pairs found at '{dataset_path}'.")
-        return {"similarity": 0.0, "exact_match_rate": 0.0}
+        return {"similarity": 0.0, "chrf_score": 0.0}
 
     unique_langs = len({tgt_lang for _, tgt_lang, _, _ in test_cases})
     print(
@@ -533,7 +598,7 @@ def benchmark_mymemorytranslator(
     )
 
     similarity_scores = []
-    exact_matches = 0
+    chrf_scores = []
     translators: dict[str, MyMemoryTranslator] = {}
 
     for idx, (src_lang, tgt_lang, src_text, gt_candidates) in enumerate(test_cases, start=1):
@@ -555,33 +620,34 @@ def benchmark_mymemorytranslator(
         # Compare against all valid translations and pick the closest match
         best_gt = gt_candidates[0]
         best_sim = -1.0
+        best_chrf = -1.0
         for candidate in gt_candidates:
             sim = calculate_string_similarity(pred_trans, candidate)
-            if sim > best_sim:
+            chrf = calculate_chrf_score(pred_trans, candidate)
+            if (chrf, sim) > (best_chrf, best_sim):
+                best_chrf = chrf
                 best_sim = sim
                 best_gt = candidate
 
         similarity_scores.append(best_sim)
-
-        if any(pred_trans.strip().lower() == candidate.strip().lower() for candidate in gt_candidates):
-            exact_matches += 1
+        chrf_scores.append(best_chrf)
 
         alt_note = f" (best of {len(gt_candidates)} refs)" if len(gt_candidates) > 1 else ""
         print(f" Sample {idx}/{len(test_cases)} [{src_lang}->{tgt_lang}]:")
         print(f"    Source:  '{src_text}'")
         print(f"    Best GT: '{best_gt}'{alt_note}")
         print(f"    Pred:    '{pred_trans}'")
-        print(f"    Similarity: {best_sim:.2f}%\n")
+        print(f"    Similarity: {best_sim:.2f}% | chrF Score: {best_chrf:.2f}%\n")
 
     avg_similarity = float(np.mean(similarity_scores)) if similarity_scores else 0.0
-    exact_match_pct = (exact_matches / len(test_cases)) * 100.0 if test_cases else 0.0
+    avg_chrf = float(np.mean(chrf_scores)) if chrf_scores else 0.0
 
     print(f" --> Average Translation Similarity: {avg_similarity:.2f}%")
-    print(f" --> Exact Translation Match Rate:  {exact_match_pct:.2f}%")
+    print(f" --> Average Translation chrF Score: {avg_chrf:.2f}%")
 
     return {
         "similarity": avg_similarity,
-        "exact_match_rate": exact_match_pct,
+        "chrf_score": avg_chrf,
     }
 
 
@@ -608,13 +674,13 @@ def main():
     print(" FINAL ACCURACY BENCHMARK SUMMARY REPORT ")
     print("=" * 60)
     print(f" 1. PaddleOCR Character Accuracy:    {ocr_results['char_accuracy']:6.2f}%")
-    print(f"    PaddleOCR Exact Match Rate:      {ocr_results['exact_match_rate']:6.2f}%")
+    print(f"    PaddleOCR Word Accuracy:         {ocr_results['word_accuracy']:6.2f}%")
     print("-" * 60)
     print(f" 2. MediaPipe Hand Detection Rate:   {mp_results['detection_rate']:6.2f}%")
     print(f"    MediaPipe Spatial Scale Accuracy:{mp_results['spatial_accuracy']:6.2f}%")
     print("-" * 60)
     print(f" 3. MyMemory Translation Similarity: {trans_results['similarity']:6.2f}%")
-    print(f"    MyMemory Exact Match Rate:       {trans_results['exact_match_rate']:6.2f}%")
+    print(f"    MyMemory Translation chrF Score: {trans_results['chrf_score']:6.2f}%")
     print("=" * 60 + "\n")
 
 
