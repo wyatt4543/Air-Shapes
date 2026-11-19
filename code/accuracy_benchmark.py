@@ -110,6 +110,11 @@ def benchmark_paddleocr(lang="en"):
 
     for idx, gt_text in enumerate(test_samples, start=1):
         img_np = generate_ocr_test_image(gt_text)
+
+        # Display the generated text in the console and visually on screen
+        print(f"\n Sample {idx} - Generated Text for OCR: '{gt_text}'")
+        cv2.imshow("Generated OCR Test Image", img_np)
+        cv2.waitKey(1500)  # Displays each generated image for 1.5s
         
         # Inference using PaddleOCR predict
         ocr_results = ocr.predict(img_np)
@@ -139,6 +144,8 @@ def benchmark_paddleocr(lang="en"):
             exact_matches += 1
 
         print(f" Sample {idx}: GT='{gt_text}' | Pred='{detected_text}' | Accuracy={char_acc:.2f}%")
+
+    cv2.destroyAllWindows()
 
     avg_char_acc = float(np.mean(char_accuracies))
     exact_match_pct = (exact_matches / len(test_samples)) * 100.0
