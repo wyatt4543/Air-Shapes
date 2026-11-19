@@ -155,21 +155,24 @@ def load_corpus_paragraphs(filepath: str) -> list[str]:
         if paragraph.strip()
     ]
 
-def benchmark_paddleocr(lang="en"):
-    """Evaluates stock PaddleOCR accuracy against known ground-truth text samples."""
+def benchmark_paddleocr(
+    lang: str = "en",
+    corpus_path: str = "Datasets/lstm_next_word_corpus.txt",
+    show_preview: bool = False,
+):
+    """Evaluates stock PaddleOCR accuracy against all paragraphs in a corpus file."""
     print("\n" + "=" * 60)
     print(" 1. BENCHMARKING PADDLEOCR ACCURACY ")
     print("=" * 60)
 
-    ocr = PaddleOCR(use_textline_orientation=True, lang=lang, enable_mkldnn=False)
+    if not os.path.exists(corpus_path):
+        print(f" Error: Corpus file '{corpus_path}' not found.")
+        return {"char_accuracy": 0.0, "exact_match_rate": 0.0}
 
-    test_samples = [
-        "HELLO WORLD",
-        "PADDLE OCR TEST 2026",
-        "OPEN CV IMAGE RECOGNITION",
-        "ACCURACY TEST COMPLETE",
-        "1234567890",
-    ]
+    test_samples = load_corpus_paragraphs(corpus_path)
+    print(f" Loaded {len(test_samples)} paragraphs from '{corpus_path}'.")
+
+    ocr = PaddleOCR(use_textline_orientation=True, lang=lang, enable_mkldnn=False)
 
     char_accuracies = []
     exact_matches = 0
@@ -177,11 +180,11 @@ def benchmark_paddleocr(lang="en"):
     for idx, gt_text in enumerate(test_samples, start=1):
         img_np = generate_ocr_test_image(gt_text)
 
-        # Display the generated text in the console and visually on screen
-        print(f"\n Sample {idx} - Generated Text for OCR: '{gt_text}'")
-        cv2.imshow("Generated OCR Test Image", img_np)
-        cv2.waitKey(1500)  # Displays each generated image for 1.5s
-        
+        print(f"\n Sample {idx}/{len(test_samples)} - Generated Text for OCR: '{gt_text}'")
+        if show_preview:
+            cv2.imshow("Generated OCR Test Image", img_np)
+            cv2.waitKey(100)
+
         # Inference using PaddleOCR predict
         ocr_results = ocr.predict(img_np)
         detected_text = ""
@@ -211,10 +214,11 @@ def benchmark_paddleocr(lang="en"):
 
         print(f" Sample {idx}: GT='{gt_text}' | Pred='{detected_text}' | Accuracy={char_acc:.2f}%")
 
-    cv2.destroyAllWindows()
+    if show_preview:
+        cv2.destroyAllWindows()
 
-    avg_char_acc = float(np.mean(char_accuracies))
-    exact_match_pct = (exact_matches / len(test_samples)) * 100.0
+    avg_char_acc = float(np.mean(char_accuracies)) if char_accuracies else 0.0
+    exact_match_pct = (exact_matches / len(test_samples)) * 100.0 if test_samples else 0.0
 
     print(f"\n --> Average Character Accuracy: {avg_char_acc:.2f}%")
     print(f" --> Exact Match Rate:           {exact_match_pct:.2f}%")
@@ -391,7 +395,7 @@ def main():
     print("#" * 60)
 
     # 1. Test PaddleOCR
-    ocr_results = benchmark_paddleocr(lang="en")
+    ocr_results = benchmark_paddleocr(lang="en", corpus_path="Datasets/lstm_next_word_corpus.txt")
 
     # 2. Test MediaPipe Hand Landmarker
     mp_results = benchmark_mediapipe(model_path="hand_landmarker.task")
