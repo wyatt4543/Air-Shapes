@@ -1,0 +1,2 @@
+OCR dataset:
+https://www.kaggle.com/datasets/shravankumarpandey/large-scale-english-text-dataset/data
