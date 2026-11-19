@@ -1,4 +1,5 @@
 import os
+import re
 import time
 import math
 import difflib
@@ -141,6 +142,18 @@ def generate_ocr_test_image(
 
     return cv2.cvtColor(np.array(img), cv2.COLOR_RGB2BGR)
 
+def load_corpus_paragraphs(filepath: str) -> list[str]:
+    """Reads a text file and returns all non-empty paragraphs in their original order."""
+    with open(filepath, "r", encoding="utf-8") as f:
+        content = f.read()
+
+    # Split on blank lines to preserve paragraph boundaries and original order
+    raw_paragraphs = re.split(r"\n\s*\n", content.strip())
+    return [
+        " ".join(paragraph.split())
+        for paragraph in raw_paragraphs
+        if paragraph.strip()
+    ]
 
 def benchmark_paddleocr(lang="en"):
     """Evaluates stock PaddleOCR accuracy against known ground-truth text samples."""
