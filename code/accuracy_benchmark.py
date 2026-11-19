@@ -233,9 +233,12 @@ def benchmark_paddleocr(
 # 2. MEDIAPIPE HAND LANDMARKER BENCHMARK
 # =====================================================================
 
-def benchmark_mediapipe(model_path="hand_landmarker.task", video_filename="MediaPipe Benchmark Video.mp4"):
+def benchmark_mediapipe(
+    model_path: str = "hand_landmarker.task",
+    video_dir: str = "Datasets/videos",
+):
     """
-    Evaluates stock MediaPipe Hand Landmarker accuracy:
+    Evaluates stock MediaPipe Hand Landmarker accuracy across all videos in a directory:
     1. Detection Rate %: Success rate in detecting expected hands across test frames.
     2. Landmark Distance Accuracy %: Spatial consistency of landmark positioning vs reference scale.
     """
@@ -250,12 +253,28 @@ def benchmark_mediapipe(model_path="hand_landmarker.task", video_filename="Media
         url = "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/latest/hand_landmarker.task"
         urllib.request.urlretrieve(url, model_path)
 
-    # 2. Check if the benchmark video exists in the working directory
-    if not os.path.exists(video_filename):
-        print(f" Error: Video file '{video_filename}' not found in the current folder.")
+    # 2. Verify directory exists and collect all supported video files in sorted order
+    if not os.path.isdir(video_dir):
+        print(f" Error: Video directory '{video_dir}' not found.")
         return {"detection_rate": 0.0, "spatial_accuracy": 0.0}
 
-    # 3. Configure MediaPipe for VIDEO running mode
+    video_extensions = (".mp4", ".avi", ".mov", ".mkv", ".webm", ".m4v")
+    video_files = sorted(
+        [
+            os.path.join(video_dir, fname)
+            for fname in os.listdir(video_dir)
+            if os.path.isfile(os.path.join(video_dir, fname))
+            and fname.lower().endswith(video_extensions)
+        ]
+    )
+
+    if not video_files:
+        print(f" Error: No supported video files found in '{video_dir}'.")
+        return {"detection_rate": 0.0, "spatial_accuracy": 0.0}
+
+    print(f" Found {len(video_files)} video(s) in '{video_dir}'.")
+
+    # 3. Configure MediaPipe options for VIDEO running mode
     base_options = python.BaseOptions(model_asset_path=model_path)
     options = vision.HandLandmarkerOptions(
         base_options=base_options,
@@ -264,63 +283,93 @@ def benchmark_mediapipe(model_path="hand_landmarker.task", video_filename="Media
         min_hand_detection_confidence=0.5,
     )
 
-    cap = cv2.VideoCapture(video_filename)
-    fps = cap.get(cv2.CAP_PROP_FPS)
-    if fps <= 0:
-        fps = 30.0  # Fallback FPS if video metadata is missing
+    overall_total_frames = 0
+    overall_detected_count = 0
+    overall_measurement_accuracies = []
 
-    total_frames = 0
-    detected_count = 0
-    measurement_accuracies = []
-    frame_idx = 0
+    for vid_idx, video_path in enumerate(video_files, start=1):
+        vid_name = os.path.basename(video_path)
+        cap = cv2.VideoCapture(video_path)
+        fps = cap.get(cv2.CAP_PROP_FPS)
+        if fps <= 0:
+            fps = 30.0  # Fallback FPS if video metadata is missing
 
-    print(f" Processing pre-recorded video: '{video_filename}'...")
+        vid_frames = 0
+        vid_detected = 0
+        vid_measurement_accuracies = []
+        frame_idx = 0
 
-    with vision.HandLandmarker.create_from_options(options) as landmarker:
-        while cap.isOpened():
-            ret, frame = cap.read()
-            if not ret:
-                break  # Video finished
+        print(f"\n [{vid_idx}/{len(video_files)}] Processing '{vid_name}'...")
 
-            total_frames += 1
+        # Initialize a fresh landmarker per video so timestamps and tracking state reset cleanly
+        with vision.HandLandmarker.create_from_options(options) as landmarker:
+            while cap.isOpened():
+                ret, frame = cap.read()
+                if not ret:
+                    break
 
-            # MediaPipe VIDEO mode requires strictly increasing integer timestamps (ms)
-            timestamp_ms = int((frame_idx / fps) * 1000)
-            frame_idx += 1
+                vid_frames += 1
 
-            # Convert BGR frame from OpenCV to RGB for MediaPipe
-            rgb_frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-            mp_img = mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb_frame)
+                # MediaPipe VIDEO mode requires strictly increasing integer timestamps (ms)
+                timestamp_ms = int((frame_idx / fps) * 1000)
+                frame_idx += 1
 
-            # Perform detection for video frame
-            results = landmarker.detect_for_video(mp_img, timestamp_ms)
+                # Convert BGR frame from OpenCV to RGB for MediaPipe
+                rgb_frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+                mp_img = mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb_frame)
 
-            if results.hand_landmarks and len(results.hand_landmarks) > 0:
-                detected_count += 1
+                # Perform detection for video frame
+                results = landmarker.detect_for_video(mp_img, timestamp_ms)
 
-                # Ground truth wrist-to-middle-MCP reference comparison
-                lm = results.hand_landmarks[0]
-                p0 = np.array([lm[0].x, lm[0].y, lm[0].z])
-                p9 = np.array([lm[9].x, lm[9].y, lm[9].z])
-                dist_3d = float(np.linalg.norm(p0 - p9))
+                if results.hand_landmarks and len(results.hand_landmarks) > 0:
+                    vid_detected += 1
 
-                # Expected normalized wrist-to-MCP scale reference (~0.28)
-                expected_ref = 0.28
-                m_acc = calculate_measurement_accuracy(dist_3d, expected_ref)
-                measurement_accuracies.append(m_acc)
+                    # Ground truth wrist-to-middle-MCP reference comparison
+                    lm = results.hand_landmarks[0]
+                    p0 = np.array([lm[0].x, lm[0].y, lm[0].z])
+                    p9 = np.array([lm[9].x, lm[9].y, lm[9].z])
+                    dist_3d = float(np.linalg.norm(p0 - p9))
 
-    cap.release()
+                    # Expected normalized wrist-to-MCP scale reference (~0.28)
+                    expected_ref = 0.28
+                    m_acc = calculate_measurement_accuracy(dist_3d, expected_ref)
+                    vid_measurement_accuracies.append(m_acc)
 
-    if total_frames == 0:
-        print(" Error: Could not read frames from the video.")
+        cap.release()
+
+        if vid_frames == 0:
+            print(f"    Warning: Could not read frames from '{vid_name}'. Skipping.")
+            continue
+
+        vid_det_rate = (vid_detected / vid_frames) * 100.0
+        vid_spatial_acc = (
+            float(np.mean(vid_measurement_accuracies))
+            if vid_measurement_accuracies
+            else 0.0
+        )
+        print(
+            f"    Frames: {vid_frames} | Detection Rate: {vid_det_rate:.2f}% | "
+            f"Spatial Consistency: {vid_spatial_acc:.2f}%"
+        )
+
+        overall_total_frames += vid_frames
+        overall_detected_count += vid_detected
+        overall_measurement_accuracies.extend(vid_measurement_accuracies)
+
+    if overall_total_frames == 0:
+        print("\n Error: Could not read frames from any video in the directory.")
         return {"detection_rate": 0.0, "spatial_accuracy": 0.0}
 
-    detection_rate = (detected_count / total_frames) * 100.0
-    avg_measurement_acc = float(np.mean(measurement_accuracies)) if measurement_accuracies else 0.0
+    detection_rate = (overall_detected_count / overall_total_frames) * 100.0
+    avg_measurement_acc = (
+        float(np.mean(overall_measurement_accuracies))
+        if overall_measurement_accuracies
+        else 0.0
+    )
 
-    print(f"\n Processed {total_frames} total frames.") 
-    print(f" --> Hand Detection Success Rate:  {detection_rate:.2f}%")
-    print(f" --> Spatial Landmark Consistency: {avg_measurement_acc:.2f}%")
+    print(f"\n Processed {overall_total_frames} total frames across {len(video_files)} video(s).")
+    print(f" --> Overall Hand Detection Success Rate:  {detection_rate:.2f}%")
+    print(f" --> Overall Spatial Landmark Consistency: {avg_measurement_acc:.2f}%")
 
     return {
         "detection_rate": detection_rate,
@@ -398,7 +447,7 @@ def main():
     ocr_results = benchmark_paddleocr(lang="en", corpus_path="Datasets/lstm_next_word_corpus.txt")
 
     # 2. Test MediaPipe Hand Landmarker
-    mp_results = benchmark_mediapipe(model_path="hand_landmarker.task")
+    mp_results = benchmark_mediapipe(model_path="hand_landmarker.task", video_dir="Datasets/videos")
 
     # 3. Test MyMemoryTranslator
     trans_results = benchmark_mymemorytranslator()
