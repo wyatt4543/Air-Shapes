@@ -667,7 +667,7 @@ def main():
     mp_results = benchmark_mediapipe(model_path="hand_landmarker.task", video_dir="Datasets/videos")
 
     # 3. Test MyMemoryTranslator
-    trans_results = benchmark_mymemorytranslator(dataset_path="Datasets/translations", max_samples=50)
+    trans_results = benchmark_mymemorytranslator(dataset_path="Datasets/translations", max_samples=100)
 
     # Overall Summary Table
     print("\n" + "=" * 60)
