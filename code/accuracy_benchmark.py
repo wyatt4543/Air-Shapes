@@ -440,10 +440,14 @@ def load_translation_dataset(
     max_samples: int | None = None,
 ) -> list[tuple[str, str, str, str]]:
     """
-    Loads English -> Target translation pairs in file order from .txt files formatted as:
+    Loads up to `max_samples` English -> Target translation pairs per file in file order
+    from .txt files formatted as:
         <english_text>\\t<target_text>\\t<attribution>
     The target language is resolved from each file's 3-letter ISO-639-3 filename (e.g., deu.txt -> de-DE).
     """
+    if max_samples is not None and max_samples <= 0:
+        return []
+
     if os.path.isdir(dataset_path):
         files = sorted(
             os.path.join(dataset_path, fname)
@@ -469,6 +473,7 @@ def load_translation_dataset(
             )
             continue
 
+        file_samples = 0
         with open(filepath, "r", encoding="utf-8") as f:
             for line in f:
                 line = line.rstrip("\r\n")
@@ -485,18 +490,20 @@ def load_translation_dataset(
                     continue
 
                 pairs.append(("en-US", tgt_lang, src_text, gt_text))
+                file_samples += 1
 
-                if max_samples is not None and len(pairs) >= max_samples:
-                    return pairs
+                if max_samples is not None and file_samples >= max_samples:
+                    break
 
     return pairs
+
 
 def benchmark_mymemorytranslator(
     dataset_path: str = "Datasets/translations",
     max_samples: int | None = 50,
     email: str | None = None,
 ):
-    """Evaluates MyMemoryTranslator accuracy against ground-truth .txt translation datasets."""
+    """Evaluates MyMemoryTranslator accuracy using up to `max_samples` pairs per .txt translation file."""
     print("\n" + "=" * 60)
     print(" 3. BENCHMARKING MYMEMORYTRANSLATOR ACCURACY ")
     print("=" * 60)
@@ -510,7 +517,11 @@ def benchmark_mymemorytranslator(
         print(f" Error: No valid translation pairs found at '{dataset_path}'.")
         return {"similarity": 0.0, "exact_match_rate": 0.0}
 
-    print(f" Loaded {len(test_cases)} translation pair(s) from '{dataset_path}'.\n")
+    unique_langs = len({tgt_lang for _, tgt_lang, _, _ in test_cases})
+    print(
+        f" Loaded {len(test_cases)} translation pair(s) across {unique_langs} language file(s) "
+        f"from '{dataset_path}' (max {max_samples} per file).\n"
+    )
 
     similarity_scores = []
     exact_matches = 0
@@ -554,7 +565,6 @@ def benchmark_mymemorytranslator(
         "similarity": avg_similarity,
         "exact_match_rate": exact_match_pct,
     }
-
 
 # =====================================================================
 # MAIN ACCURACY BENCHMARK RUNNER
