@@ -1,2 +1,14 @@
 OCR dataset:
 https://www.kaggle.com/datasets/shravankumarpandey/large-scale-english-text-dataset/data
+
+MediaPipe dataset:
+https://gibranbenitez.github.io/IPN_Hand/
+
+@inproceedings{bega2020IPNhand,
+  title={IPN Hand: A Video Dataset and Benchmark for Real-Time Continuous Hand Gesture Recognition},
+  author={Benitez-Garcia, Gibran and Olivares-Mercado, Jesus and Sanchez-Perez, Gabriel and Yanai, Keiji},
+  booktitle={25th International Conference on Pattern Recognition, {ICPR 2020}, Milan, Italy, Jan 10--15, 2021},
+  pages={4340--4347},
+  year={2021},
+  organization={IEEE}
+}
