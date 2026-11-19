@@ -4,7 +4,6 @@ import time
 import math
 import difflib
 import numpy as np
-import csv
 import cv2
 from PIL import Image, ImageDraw, ImageFont
 
@@ -382,206 +381,128 @@ def benchmark_mediapipe(
 # 3. MYMEMORYTRANSLATOR ACCURACY BENCHMARK
 # =====================================================================
 
-# Maps 2-letter (ISO-639-1) and 3-letter (ISO-639-3) codes to MyMemory locale codes
-LANG_CODE_TO_MYMEMORY = {
-    # English
-    "en": "en-US",
-    "eng": "en-US",
-    # Spanish
-    "es": "es-ES",
-    "spa": "es-ES",
-    # French
-    "fr": "fr-FR",
-    "fra": "fr-FR",
-    "fre": "fr-FR",
-    # German
-    "de": "de-DE",
-    "deu": "de-DE",
-    "ger": "de-DE",
-    # Italian
-    "it": "it-IT",
-    "ita": "it-IT",
-    # Portuguese
-    "pt": "pt-PT",
-    "por": "pt-PT",
-    # Russian
-    "ru": "ru-RU",
-    "rus": "ru-RU",
-    # Japanese
-    "ja": "ja-JP",
-    "jpn": "ja-JP",
-    # Korean
-    "ko": "ko-KR",
-    "kor": "ko-KR",
-    # Chinese
-    "zh": "zh-CN",
-    "cmn": "zh-CN",
-    "zho": "zh-CN",
-    # Arabic
-    "ar": "ar-SA",
+ISO639_3_TO_MYMEMORY = {
+    "afr": "af-ZA",
     "ara": "ar-SA",
-    # Hindi
-    "hi": "hi-IN",
-    "hin": "hi-IN",
-    # Dutch
-    "nl": "nl-NL",
-    "nld": "nl-NL",
-    "dut": "nl-NL",
-    # Polish
-    "pl": "pl-PL",
-    "pol": "pl-PL",
-    # Turkish
-    "tr": "tr-TR",
-    "tur": "tr-TR",
-    # Vietnamese
-    "vi": "vi-VN",
-    "vie": "vi-VN",
-    # Ukrainian
-    "uk": "uk-UA",
-    "ukr": "uk-UA",
-    # Czech
-    "cs": "cs-CZ",
+    "ben": "bn-IN",
+    "bul": "bg-BG",
+    "cat": "ca-ES",
     "ces": "cs-CZ",
-    "cze": "cs-CZ",
-    # Swedish
-    "sv": "sv-SE",
+    "cmn": "zh-CN",
+    "dan": "da-DK",
+    "deu": "de-DE",
+    "ell": "el-GR",
+    "est": "et-EE",
+    "eus": "eu-ES",
+    "fas": "fa-IR",
+    "fin": "fi-FI",
+    "fra": "fr-FR",
+    "glg": "gl-ES",
+    "heb": "he-IL",
+    "hin": "hi-IN",
+    "hrv": "hr-HR",
+    "hun": "hu-HU",
+    "ind": "id-ID",
+    "ita": "it-IT",
+    "jpn": "ja-JP",
+    "kor": "ko-KR",
+    "lav": "lv-LV",
+    "lit": "lt-LT",
+    "mar": "mr-IN",
+    "msa": "ms-MY",
+    "nld": "nl-NL",
+    "nob": "no-NO",
+    "nor": "no-NO",
+    "pol": "pl-PL",
+    "por": "pt-PT",
+    "ron": "ro-RO",
+    "rus": "ru-RU",
+    "slk": "sk-SK",
+    "slv": "sl-SI",
+    "spa": "es-ES",
+    "srp": "sr-RS",
+    "swa": "sw-SZ",
     "swe": "sv-SE",
+    "tam": "ta-IN",
+    "tel": "te-IN",
+    "tgl": "tl-PH",
+    "tha": "th-TH",
+    "tur": "tr-TR",
+    "ukr": "uk-UA",
+    "urd": "ur-PK",
+    "vie": "vi-VN",
+    "yue": "zh-HK",
+    "zho": "zh-CN",
 }
-
-def build_mymemory_resolver() -> tuple[dict[str, str], dict[str, str]]:
-    """Reads MyMemoryTranslator's supported name->locale and canonical locale maps."""
-    try:
-        supported_dict = MyMemoryTranslator.get_supported_languages(as_dict=True)
-    except Exception:
-        return {}, {}
-
-    name_to_locale = {name.lower(): locale for name, locale in supported_dict.items()}
-    canonical_locales = {locale.lower(): locale for locale in supported_dict.values()}
-    return name_to_locale, canonical_locales
-
-def normalize_lang_code(
-    code: str,
-    name_to_locale: dict[str, str] | None = None,
-    canonical_locales: dict[str, str] | None = None,
-) -> str:
-    """
-    Converts 2-letter ('es'), 3-letter ('spa'), full names ('spanish'), or lowercase
-    locales ('es-es') into MyMemory's exact 'language-REGION' format ('es-ES').
-    """
-    cleaned = code.strip()
-    lower = cleaned.lower()
-
-    if canonical_locales and lower in canonical_locales:
-        return canonical_locales[lower]
-    if lower in LANG_CODE_TO_MYMEMORY:
-        return LANG_CODE_TO_MYMEMORY[lower]
-    if name_to_locale and lower in name_to_locale:
-        return name_to_locale[lower]
-
-    return cleaned
 
 def load_translation_dataset(
     dataset_path: str,
-    default_src_lang: str = "en-US",
-    default_tgt_lang: str = "es-ES",
     max_samples: int | None = None,
 ) -> list[tuple[str, str, str, str]]:
     """
-    Loads translation pairs in deterministic file order from a single file or a directory of files.
-    Supports:
-      - 4-column TSV
-      - 2- or 3-column TSV/TXT
-      - CSV files with headers (source_lang, target_lang, source_text, target_text) or positional columns
+    Loads English -> Target translation pairs in file order from .txt files formatted as:
+        <english_text>\\t<target_text>\\t<attribution>
+    The target language is resolved from each file's 3-letter ISO-639-3 filename (e.g., deu.txt -> de-DE).
     """
     if os.path.isdir(dataset_path):
-        supported_exts = (".tsv", ".txt", ".csv")
         files = sorted(
             os.path.join(dataset_path, fname)
             for fname in os.listdir(dataset_path)
             if os.path.isfile(os.path.join(dataset_path, fname))
-            and fname.lower().endswith(supported_exts)
+            and fname.lower().endswith(".txt")
         )
-    elif os.path.isfile(dataset_path):
+    elif os.path.isfile(dataset_path) and dataset_path.lower().endswith(".txt"):
         files = [dataset_path]
     else:
         return []
 
-    name_to_locale, canonical_locales = build_mymemory_resolver()
-    norm_default_src = normalize_lang_code(default_src_lang, name_to_locale, canonical_locales)
-    norm_default_tgt = normalize_lang_code(default_tgt_lang, name_to_locale, canonical_locales)
-
     pairs: list[tuple[str, str, str, str]] = []
 
     for filepath in files:
-        is_csv = filepath.lower().endswith(".csv")
+        lang_code = os.path.splitext(os.path.basename(filepath))[0].strip().lower()
+        tgt_lang = ISO639_3_TO_MYMEMORY.get(lang_code)
+
+        if not tgt_lang:
+            print(
+                f" Warning: Unrecognized 3-letter language code '{lang_code}' "
+                f"in '{os.path.basename(filepath)}'. Skipping."
+            )
+            continue
+
         with open(filepath, "r", encoding="utf-8") as f:
-            if is_csv:
-                reader = csv.reader(f)
-                for row_idx, row in enumerate(reader):
-                    if not row or all(not cell.strip() for cell in row):
-                        continue
-                    if row_idx == 0 and row[0].strip().lower() in {
-                        "src", "source", "source_lang", "src_lang", "source_text"
-                    }:
-                        continue
-                    if len(row) >= 4:
-                        pairs.append((
-                            normalize_lang_code(row[0], name_to_locale, canonical_locales),
-                            normalize_lang_code(row[1], name_to_locale, canonical_locales),
-                            row[2].strip(),
-                            row[3].strip(),
-                        ))
-                    elif len(row) >= 2:
-                        pairs.append((
-                            norm_default_src,
-                            norm_default_tgt,
-                            row[0].strip(),
-                            row[1].strip(),
-                        ))
-                    if max_samples is not None and len(pairs) >= max_samples:
-                        return pairs
-            else:
-                for line in f:
-                    line = line.rstrip("\r\n")
-                    if not line.strip():
-                        continue
-                    parts = line.split("\t")
-                    if len(parts) >= 4:
-                        pairs.append((
-                            normalize_lang_code(parts[0], name_to_locale, canonical_locales),
-                            normalize_lang_code(parts[1], name_to_locale, canonical_locales),
-                            parts[2].strip(),
-                            parts[3].strip(),
-                        ))
-                    elif len(parts) >= 2:
-                        pairs.append((
-                            norm_default_src,
-                            norm_default_tgt,
-                            parts[0].strip(),
-                            parts[1].strip(),
-                        ))
-                    if max_samples is not None and len(pairs) >= max_samples:
-                        return pairs
+            for line in f:
+                line = line.rstrip("\r\n")
+                if not line.strip():
+                    continue
+
+                parts = line.split("\t")
+                if len(parts) < 3:
+                    continue
+
+                src_text = parts[0].strip()
+                gt_text = parts[1].strip()
+                if not src_text or not gt_text:
+                    continue
+
+                pairs.append(("en-US", tgt_lang, src_text, gt_text))
+
+                if max_samples is not None and len(pairs) >= max_samples:
+                    return pairs
 
     return pairs
 
-
 def benchmark_mymemorytranslator(
     dataset_path: str = "Datasets/translations",
-    default_src_lang: str = "en-US",
-    default_tgt_lang: str = "es-ES",
     max_samples: int | None = 50,
     email: str | None = None,
 ):
-    """Evaluates MyMemoryTranslator accuracy against ground-truth translation datasets."""
+    """Evaluates MyMemoryTranslator accuracy against ground-truth .txt translation datasets."""
     print("\n" + "=" * 60)
     print(" 3. BENCHMARKING MYMEMORYTRANSLATOR ACCURACY ")
     print("=" * 60)
 
     test_cases = load_translation_dataset(
         dataset_path=dataset_path,
-        default_src_lang=default_src_lang,
-        default_tgt_lang=default_tgt_lang,
         max_samples=max_samples,
     )
 
@@ -593,18 +514,17 @@ def benchmark_mymemorytranslator(
 
     similarity_scores = []
     exact_matches = 0
-    translators: dict[tuple[str, str], MyMemoryTranslator] = {}
+    translators: dict[str, MyMemoryTranslator] = {}
 
     for idx, (src_lang, tgt_lang, src_text, gt_trans) in enumerate(test_cases, start=1):
         try:
-            lang_pair = (src_lang, tgt_lang)
-            if lang_pair not in translators:
+            if tgt_lang not in translators:
                 kwargs = {"source": src_lang, "target": tgt_lang}
                 if email:
                     kwargs["email"] = email
-                translators[lang_pair] = MyMemoryTranslator(**kwargs)
+                translators[tgt_lang] = MyMemoryTranslator(**kwargs)
 
-            pred_trans = translators[lang_pair].translate(src_text)
+            pred_trans = translators[tgt_lang].translate(src_text)
 
             # Throttle API calls to avoid rate limits
             time.sleep(1.0)
@@ -652,7 +572,7 @@ def main():
     mp_results = benchmark_mediapipe(model_path="hand_landmarker.task", video_dir="Datasets/videos")
 
     # 3. Test MyMemoryTranslator
-    trans_results = benchmark_mymemorytranslator(dataset_path="Datasets/translations", default_src_lang="en-US", default_tgt_lang="es-ES", max_samples=50)
+    trans_results = benchmark_mymemorytranslator(dataset_path="Datasets/translations", max_samples=50)
 
     # Overall Summary Table
     print("\n" + "=" * 60)
